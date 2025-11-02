@@ -1,0 +1,82 @@
+<Application x:Class="PortWerks.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <!-- Hardware Aesthetic Color Scheme -->
+        <SolidColorBrush x:Key="MetalDarkBrush" Color="#1a1a1a"/>
+        <SolidColorBrush x:Key="MetalMediumBrush" Color="#2a2a2a"/>
+        <SolidColorBrush x:Key="MetalLightBrush" Color="#3a3a3a"/>
+        <SolidColorBrush x:Key="AccentGreenBrush" Color="#00ff00"/>
+        <SolidColorBrush x:Key="AccentRedBrush" Color="#ff3333"/>
+        <SolidColorBrush x:Key="AccentYellowBrush" Color="#ffaa00"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#e0e0e0"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="#555555"/>
+
+        <!-- LED Indicator Style -->
+        <Style x:Key="LEDIndicator" TargetType="Ellipse">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="Height" Value="12"/>
+            <Setter Property="Fill" Value="#333"/>
+            <Setter Property="Stroke" Value="#555"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
+
+        <!-- Metal Button Style -->
+        <Style x:Key="MetalButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource MetalMediumBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="15,8"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="2">
+                            <Border.Effect>
+                                <DropShadowEffect Color="Black" Direction="270" ShadowDepth="2" Opacity="0.5"/>
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{StaticResource MetalLightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{StaticResource MetalDarkBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Metal TextBox Style -->
+        <Style x:Key="MetalTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#0a0a0a"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentGreenBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+
+        <!-- Panel Style -->
+        <Style x:Key="HardwarePanel" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource MetalMediumBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="10"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+    </Application.Resources>
+</Application>
