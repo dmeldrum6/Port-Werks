@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2025 David
+Copyright (c) 2025 Port Werks Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,22 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+IMPORTANT NOTICE:
+
+This software is designed for authorized security testing only. Users must:
+
+1. Obtain explicit written permission before scanning any network or system
+   they do not own
+2. Comply with all applicable local, state, national, and international laws
+3. Use this tool responsibly and ethically
+4. Accept full responsibility for their actions
+
+Unauthorized port scanning may be illegal in your jurisdiction and could result
+in criminal prosecution. The authors and contributors of this software assume
+no liability for misuse or illegal use of this tool.
+
+BY USING THIS SOFTWARE, YOU AGREE TO USE IT ONLY FOR LAWFUL PURPOSES AND IN
+ACCORDANCE WITH ALL APPLICABLE LAWS AND REGULATIONS.
