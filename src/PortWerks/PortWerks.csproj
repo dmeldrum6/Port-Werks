@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>Resources\icon.ico</ApplicationIcon>
+    <ApplicationIcon>5172986_home_house_internet_network_security_icon.ico</ApplicationIcon>
     <AssemblyName>PortWerks</AssemblyName>
     <Version>1.0.0</Version>
     <Authors>Port Werks Team</Authors>
@@ -14,11 +14,25 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="5172986_home_house_internet_network_security_icon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="5172986_home_house_internet_network_security_icon.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PortWerks.Core\PortWerks.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="5172986_home_house_internet_network_security_icon.ico" />
   </ItemGroup>
 
 </Project>

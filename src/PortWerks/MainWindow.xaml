@@ -4,7 +4,7 @@
         Title="Port Werks - Professional Red Team Scanner"
         Height="800" Width="1200"
         Background="#0f0f0f"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen" Icon="/5172986_home_house_internet_network_security_icon.ico">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
