@@ -40,6 +40,8 @@ namespace PortWerks.Core.Scanners
             var scannedCount = 0;
             var openCount = 0;
             var startTime = Stopwatch.StartNew();
+            var lastProgressReport = DateTime.MinValue;
+            var progressLock = new object();
 
             using var semaphore = new SemaphoreSlim(config.MaxConcurrentScans);
 
@@ -57,14 +59,30 @@ namespace PortWerks.Core.Scanners
                         Interlocked.Increment(ref openCount);
                     }
 
-                    progress?.Report(new ScanProgress
+                    // Throttle progress updates to prevent UI thread flooding
+                    // Only report every 100ms or if it's the last port
+                    var shouldReport = false;
+                    lock (progressLock)
                     {
-                        PortsScanned = scanned,
-                        TotalPorts = config.Ports.Count,
-                        OpenPortsFound = openCount,
-                        CurrentPort = $"{config.TargetHost}:{port}",
-                        PortsPerSecond = scanned / startTime.Elapsed.TotalSeconds
-                    });
+                        var now = DateTime.Now;
+                        if ((now - lastProgressReport).TotalMilliseconds >= 100 || scanned == config.Ports.Count)
+                        {
+                            lastProgressReport = now;
+                            shouldReport = true;
+                        }
+                    }
+
+                    if (shouldReport && progress != null)
+                    {
+                        progress.Report(new ScanProgress
+                        {
+                            PortsScanned = scanned,
+                            TotalPorts = config.Ports.Count,
+                            OpenPortsFound = openCount,
+                            CurrentPort = $"{config.TargetHost}:{port}",
+                            PortsPerSecond = scanned / startTime.Elapsed.TotalSeconds
+                        });
+                    }
                 }
                 finally
                 {
