@@ -175,6 +175,15 @@
                               RowBackground="#0f0f0f"
                               AlternatingRowBackground="#1a1a1a"
                               BorderBrush="#555">
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="{x:Type DataGridColumnHeader}">
+                            <Setter Property="Background" Value="LightBlue"/>
+                            <Setter Property="Foreground" Value="DarkBlue"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                            <Setter Property="Height" Value="30"/>
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="PORT" Binding="{Binding Port}" Width="80"/>
                             <DataGridTextColumn Header="STATE" Binding="{Binding State}" Width="100"/>
