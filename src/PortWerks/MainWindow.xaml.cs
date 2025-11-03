@@ -83,9 +83,10 @@ namespace PortWerks
                     ProgressText.Text = $"{p.PercentComplete:F1}%";
                     ScanSpeedText.Text = $"{p.PortsPerSecond:F0} p/s";
 
-                    if (!string.IsNullOrEmpty(p.CurrentPort))
+                    // Only log every 10% progress to reduce console flooding
+                    if (!string.IsNullOrEmpty(p.CurrentPort) && (int)p.PercentComplete % 10 == 0)
                     {
-                        LogConsole($"Scanning {p.CurrentPort}...");
+                        LogConsole($"Progress: {p.PercentComplete:F0}% - {p.PortsScanned}/{p.TotalPorts} ports scanned, {p.OpenPortsFound} open");
                     }
                 });
 
@@ -107,7 +108,7 @@ namespace PortWerks
 
                 LogConsole($"Scan complete! Duration: {_currentResult.Duration.TotalSeconds:F2}s");
                 LogConsole($"Results: {_currentResult.Statistics.OpenPorts} open, " +
-                          $"{_currentResult.Statistics.Closed Ports} closed, " +
+                          $"{_currentResult.Statistics.ClosedPorts} closed, " +
                           $"{_currentResult.Statistics.FilteredPorts} filtered");
 
                 SetStatus("COMPLETE", Colors.Green);
@@ -146,7 +147,9 @@ namespace PortWerks
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
             _scanCancellation?.Cancel();
-            LogConsole("Cancelling scan...");
+            LogConsole("Cancelling scan... Please wait.");
+            SetStatus("CANCELLING", Colors.Orange);
+            StopButton.IsEnabled = false; // Prevent multiple clicks
         }
 
         private void QuickPortsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

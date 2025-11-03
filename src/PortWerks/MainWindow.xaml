@@ -82,9 +82,7 @@
 
                     <StackPanel Grid.Column="0">
                         <TextBlock Text="SCAN TECHNIQUE" Foreground="#888" FontFamily="Consolas" FontSize="10"/>
-                        <ComboBox x:Name="ScanTechniqueCombo" Background="#0a0a0a"
-                                  Foreground="#e0e0e0" BorderBrush="#555" FontFamily="Consolas"
-                                  SelectedIndex="0">
+                        <ComboBox x:Name="ScanTechniqueCombo" SelectedIndex="0">
                             <ComboBoxItem Content="TCP Connect"/>
                             <ComboBoxItem Content="SYN Scan (Stealth)"/>
                             <ComboBoxItem Content="UDP Scan"/>
@@ -93,9 +91,7 @@
 
                     <StackPanel Grid.Column="1" Margin="10,0">
                         <TextBlock Text="CONCURRENCY" Foreground="#888" FontFamily="Consolas" FontSize="10"/>
-                        <ComboBox x:Name="ConcurrencyCombo" Background="#0a0a0a"
-                                  Foreground="#e0e0e0" BorderBrush="#555" FontFamily="Consolas"
-                                  SelectedIndex="1">
+                        <ComboBox x:Name="ConcurrencyCombo" SelectedIndex="1">
                             <ComboBoxItem Content="50 threads"/>
                             <ComboBoxItem Content="100 threads"/>
                             <ComboBoxItem Content="200 threads"/>
@@ -105,9 +101,7 @@
 
                     <StackPanel Grid.Column="2" Margin="10,0">
                         <TextBlock Text="TIMEOUT (MS)" Foreground="#888" FontFamily="Consolas" FontSize="10"/>
-                        <ComboBox x:Name="TimeoutCombo" Background="#0a0a0a"
-                                  Foreground="#e0e0e0" BorderBrush="#555" FontFamily="Consolas"
-                                  SelectedIndex="1">
+                        <ComboBox x:Name="TimeoutCombo" SelectedIndex="1">
                             <ComboBoxItem Content="1000"/>
                             <ComboBoxItem Content="2000"/>
                             <ComboBoxItem Content="5000"/>
@@ -116,9 +110,7 @@
 
                     <StackPanel Grid.Column="3" Margin="10,0">
                         <TextBlock Text="QUICK SELECT" Foreground="#888" FontFamily="Consolas" FontSize="10"/>
-                        <ComboBox x:Name="QuickPortsCombo" Background="#0a0a0a"
-                                  Foreground="#e0e0e0" BorderBrush="#555" FontFamily="Consolas"
-                                  SelectionChanged="QuickPortsCombo_SelectionChanged">
+                        <ComboBox x:Name="QuickPortsCombo" SelectionChanged="QuickPortsCombo_SelectionChanged">
                             <ComboBoxItem Content="Custom"/>
                             <ComboBoxItem Content="Top 20 Ports"/>
                             <ComboBoxItem Content="Top 100 Ports"/>
