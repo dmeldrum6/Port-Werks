@@ -4,7 +4,7 @@
 ![.NET](https://img.shields.io/badge/.NET-8.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-**Port Werks** is a professional-grade, open-source port scanner designed for authorized red team security testing and penetration testing operations. Built with C# and WPF, it features a distinctive hardware-aesthetic interface and comprehensive scanning capabilities.
+**Port Werks** is an open-source port scanner designed for authorized red team security testing and penetration testing operations. Built with C# and WPF, it features a hardware-aesthetic interface and comprehensive scanning capabilities.
 
 ## ⚠️ IMPORTANT LEGAL NOTICE
 
