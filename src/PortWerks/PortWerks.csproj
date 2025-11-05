@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>5172986_home_house_internet_network_security_icon.ico</ApplicationIcon>
+    <ApplicationIcon>port-werks.ico</ApplicationIcon>
     <AssemblyName>PortWerks</AssemblyName>
     <Version>1.0.0</Version>
     <Authors>Port Werks Team</Authors>
@@ -14,13 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="5172986_home_house_internet_network_security_icon.ico" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="5172986_home_house_internet_network_security_icon.ico">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <Content Include="port-werks.ico" />
   </ItemGroup>
 
   <ItemGroup>
@@ -32,7 +26,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="5172986_home_house_internet_network_security_icon.ico" />
+    <None Update="port-werks.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>
