@@ -15,6 +15,8 @@
 - Users are solely responsible for compliance with all applicable laws and regulations
 - The authors assume no liability for misuse of this software
 
+<img width="1372" height="795" alt="image" src="https://github.com/user-attachments/assets/04c2bc9a-41be-4e55-a7ab-48b441f91e0c" />
+
 ## Features
 
 ### Scanning Techniques
