@@ -1,22 +1,24 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using PortWerks.Core.Models;
 
 namespace PortWerks.Core.Export
 {
     public class JsonExporter : IExporter
     {
+        private static readonly JsonSerializerOptions Options = new()
+        {
+            WriteIndented = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            Converters = { new JsonStringEnumConverter() }
+        };
+
         public string FileExtension => ".json";
 
         public Task<string> ExportAsync(ScanResult result)
         {
-            var json = JsonConvert.SerializeObject(result, Formatting.Indented, new JsonSerializerSettings
-            {
-                NullValueHandling = NullValueHandling.Ignore,
-                DateFormatString = "yyyy-MM-dd HH:mm:ss"
-            });
-
-            return Task.FromResult(json);
+            return Task.FromResult(JsonSerializer.Serialize(result, Options));
         }
     }
 }

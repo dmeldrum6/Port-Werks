@@ -14,7 +14,7 @@ namespace PortWerks.Core.Export
             var sb = new StringBuilder();
 
             // Header
-            sb.AppendLine("Port,State,Protocol,Service,Version,Response Time (ms),Banner,Vulnerability Hints");
+            sb.AppendLine("Port,State,Protocol,Service,Version,Response Time (ms),Banner,Script Findings,Suggested Checks");
 
             // Data rows
             foreach (var port in result.PortResults)
@@ -26,6 +26,7 @@ namespace PortWerks.Core.Export
                   .Append(Field(port.ServiceVersion)).Append(',')
                   .Append(port.ResponseTime.TotalMilliseconds.ToString("F2", CultureInfo.InvariantCulture)).Append(',')
                   .Append(Field(port.Banner)).Append(',')
+                  .Append(Field(string.Join("; ", port.ScriptFindings))).Append(',')
                   .Append(Field(string.Join("; ", port.VulnerabilityHints)))
                   .AppendLine();
             }

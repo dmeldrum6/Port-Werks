@@ -1,24 +1,33 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using Microsoft.Win32;
 using PortWerks.Core.Export;
 using PortWerks.Core.Interfaces;
 using PortWerks.Core.Models;
 using PortWerks.Core.Scanners;
+using PortWerks.Core.Scripting;
+using PortWerks.Core.Utilities;
 
 namespace PortWerks
 {
     public partial class MainWindow : Window
     {
+        /// <summary>Older console lines are dropped past this, so long sessions stay responsive.</summary>
+        private const int MaxConsoleLines = 500;
+
         private CancellationTokenSource? _scanCancellation;
         private ScanResult? _currentResult;
+
+        /// <summary>Open ports, filled in while the scan runs.</summary>
+        private readonly ObservableCollection<PortResult> _liveResults = new();
 
         public MainWindow()
         {
@@ -35,20 +44,31 @@ namespace PortWerks
                 return;
             }
 
-            var ports = ParsePorts(PortsTextBox.Text);
-            if (ports.Count == 0)
+            var parsed = PortParser.Parse(PortsTextBox.Text);
+            if (parsed.Errors.Count > 0)
             {
-                MessageBox.Show("Please enter valid ports.", "Invalid Input", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Please fix the port list:\n\n" + string.Join("\n", parsed.Errors.Take(10)),
+                    "Invalid Ports", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
+            if (parsed.Ports.Count == 0)
+            {
+                MessageBox.Show("Please enter at least one port.", "Invalid Input", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var ports = parsed.Ports;
+
             // Prepare UI
-            ScanButton.IsEnabled = false;
-            StopButton.IsEnabled = true;
-            ResultsDataGrid.ItemsSource = null;
+            SetBusy(true);
+            _liveResults.Clear();
+            ResultsDataGrid.ItemsSource = _liveResults;
+            OpenPortsText.Text = ClosedPortsText.Text = FilteredPortsText.Text = "0";
             SetStatus("SCANNING", Colors.Yellow);
 
             _scanCancellation = new CancellationTokenSource();
+            var token = _scanCancellation.Token;
 
             var config = new ScanConfiguration
             {
@@ -57,14 +77,17 @@ namespace PortWerks
                 Technique = GetSelectedScanTechnique(),
                 MaxConcurrentScans = GetConcurrencyValue(),
                 TimeoutMs = GetTimeoutValue(),
+                RateLimitPerSecond = GetRateLimitValue(),
                 EnableServiceDetection = ServiceDetectionCheck.IsChecked == true,
                 EnableOsFingerprinting = OsFingerprintCheck.IsChecked == true,
                 EnableVersionDetection = VersionDetectionCheck.IsChecked == true
             };
+            var runScripts = RunScriptsCheck.IsChecked == true;
 
             LogConsole($"Starting {config.Technique} scan of {config.TargetHost}");
             LogConsole($"Target ports: {ports.Count} ports");
-            LogConsole($"Concurrency: {config.MaxConcurrentScans} threads");
+            LogConsole($"Concurrency: {config.MaxConcurrentScans}" +
+                       (config.RateLimitPerSecond > 0 ? $", rate limit {config.RateLimitPerSecond}/s" : string.Empty));
 
             try
             {
@@ -74,6 +97,7 @@ namespace PortWerks
                     _ => new TcpConnectScanner()
                 };
 
+                var lastLoggedStep = 0;
                 var progress = new Progress<ScanProgress>(p =>
                 {
                     PortsScannedText.Text = $"{p.PortsScanned} / {p.TotalPorts}";
@@ -82,20 +106,23 @@ namespace PortWerks
                     ProgressText.Text = $"{p.PercentComplete:F1}%";
                     ScanSpeedText.Text = $"{p.PortsPerSecond:F0} p/s";
 
-                    // Only log every 10% progress to reduce console flooding
-                    if (!string.IsNullOrEmpty(p.CurrentPort) && (int)p.PercentComplete % 10 == 0)
+                    foreach (var found in p.NewResults.Where(r => r.State == PortState.Open))
                     {
-                        LogConsole($"Progress: {p.PercentComplete:F0}% - {p.PortsScanned}/{p.TotalPorts} ports scanned, {p.OpenPortsFound} open");
+                        _liveResults.Add(found);
+                        LogConsole($"Open: {found.Port}/{found.Protocol} {found.ServiceName}".TrimEnd());
+                    }
+
+                    // Log once per 10% step crossed, not on every report.
+                    var step = (int)(p.PercentComplete / 10);
+                    if (step > lastLoggedStep)
+                    {
+                        lastLoggedStep = step;
+                        LogConsole($"Progress: {step * 10}% - {p.PortsScanned}/{p.TotalPorts} ports scanned, {p.OpenPortsFound} open");
                     }
                 });
 
-                _currentResult = await scanner.ScanAsync(config, progress, _scanCancellation.Token);
-
-                // Update results
-                ResultsDataGrid.ItemsSource = _currentResult.PortResults;
-                OpenPortsText.Text = _currentResult.Statistics.OpenPorts.ToString();
-                ClosedPortsText.Text = _currentResult.Statistics.ClosedPorts.ToString();
-                FilteredPortsText.Text = _currentResult.Statistics.FilteredPorts.ToString();
+                _currentResult = await scanner.ScanAsync(config, progress, token);
+                ShowFinalResults(_currentResult);
 
                 if (_currentResult.WasCancelled)
                 {
@@ -104,13 +131,17 @@ namespace PortWerks
                     return;
                 }
 
-                // OS Detection if enabled
+                if (runScripts && config.Technique == ScanTechnique.TcpConnect)
+                {
+                    await RunScriptsAsync(_currentResult, token);
+                }
+
                 if (config.EnableOsFingerprinting)
                 {
-                    LogConsole("Performing OS fingerprinting...");
-                    var osDetector = new OsFingerprinter();
-                    _currentResult.OperatingSystem = await osDetector.DetectOperatingSystemAsync(config.TargetHost);
-                    LogConsole($"OS Detection: {_currentResult.OperatingSystem}");
+                    LogConsole("Guessing OS from ping TTL...");
+                    _currentResult.OperatingSystem = await new OsFingerprinter()
+                        .DetectOperatingSystemAsync(config.TargetHost, config.TimeoutMs, token);
+                    LogConsole($"OS guess: {_currentResult.OperatingSystem}");
                 }
 
                 LogConsole($"Scan complete! Duration: {_currentResult.Duration.TotalSeconds:F2}s");
@@ -133,24 +164,123 @@ namespace PortWerks
             }
             finally
             {
-                ScanButton.IsEnabled = true;
-                StopButton.IsEnabled = false;
+                SetBusy(false);
                 _scanCancellation?.Dispose();
                 _scanCancellation = null;
+            }
+        }
 
-                if (StatusText.Text == "SCANNING")
+        private void ShowFinalResults(ScanResult result)
+        {
+            ResultsDataGrid.ItemsSource = result.PortResults;
+            PortsScannedText.Text = $"{result.PortResults.Count} / {result.Statistics.TotalPorts}";
+            OpenPortsText.Text = result.Statistics.OpenPorts.ToString();
+            ClosedPortsText.Text = result.Statistics.ClosedPorts.ToString();
+            FilteredPortsText.Text = result.Statistics.FilteredPorts.ToString();
+        }
+
+        private async Task RunScriptsAsync(ScanResult result, CancellationToken token)
+        {
+            var applicable = result.PortResults.Sum(p => ScriptEngine.ScriptsFor(p).Count);
+            if (applicable == 0)
+            {
+                LogConsole("Scripts: no open ports with a matching script.");
+                return;
+            }
+
+            LogConsole($"Running {applicable} script(s) on open ports...");
+            await new ScriptEngine().RunApplicableScriptsAsync(result, cancellationToken: token);
+
+            foreach (var port in result.PortResults.Where(p => p.ScriptFindings.Count > 0))
+            {
+                foreach (var finding in port.ScriptFindings)
                 {
-                    SetStatus("READY", Colors.Green);
+                    LogConsole($"  {port.Port}: {finding}");
                 }
+            }
+
+            // ScriptFindings is a plain list, so ask the grid to re-read it.
+            ResultsDataGrid.Items.Refresh();
+        }
+
+        private async void DiscoverButton_Click(object sender, RoutedEventArgs e)
+        {
+            var spec = TargetTextBox.Text.Trim();
+            int hostCount;
+            try
+            {
+                hostCount = HostDiscovery.ExpandTargets(spec).Count;
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show(ex.Message, "Invalid Target", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            SetBusy(true);
+            SetStatus("DISCOVERING", Colors.Yellow);
+            _scanCancellation = new CancellationTokenSource();
+            LogConsole($"Ping sweep of {spec} ({hostCount} addresses)...");
+
+            try
+            {
+                var progress = new Progress<int>(done =>
+                {
+                    ScanProgressBar.Value = done * 100.0 / hostCount;
+                    ProgressText.Text = $"{done} / {hostCount} hosts";
+                });
+
+                var alive = await new HostDiscovery().PingSweepAsync(
+                    spec, GetTimeoutValue(), progress: progress, cancellationToken: _scanCancellation.Token);
+
+                LogConsole($"Discovery complete: {alive.Count} host(s) answered ping.");
+                foreach (var host in alive)
+                {
+                    LogConsole($"  Host up: {host}");
+                }
+
+                if (alive.Count == 0)
+                {
+                    LogConsole("No replies. Hosts that block ICMP echo can still be up.");
+                }
+                else if (hostCount > 1)
+                {
+                    LogConsole("Enter one of these addresses as the target to scan it.");
+                }
+
+                SetStatus("COMPLETE", Colors.Green);
+            }
+            catch (OperationCanceledException)
+            {
+                LogConsole("Discovery cancelled by user.");
+                SetStatus("CANCELLED", Colors.Orange);
+            }
+            catch (Exception ex)
+            {
+                LogConsole($"ERROR: {ex.Message}");
+                SetStatus("ERROR", Colors.Red);
+            }
+            finally
+            {
+                SetBusy(false);
+                _scanCancellation?.Dispose();
+                _scanCancellation = null;
             }
         }
 
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
             _scanCancellation?.Cancel();
-            LogConsole("Cancelling scan... Please wait.");
+            LogConsole("Cancelling... Please wait.");
             SetStatus("CANCELLING", Colors.Orange);
             StopButton.IsEnabled = false; // Prevent multiple clicks
+        }
+
+        private void SetBusy(bool busy)
+        {
+            ScanButton.IsEnabled = !busy;
+            DiscoverButton.IsEnabled = !busy;
+            StopButton.IsEnabled = busy;
         }
 
         private void QuickPortsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -229,44 +359,6 @@ namespace PortWerks
             return new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
         }
 
-        private List<int> ParsePorts(string input)
-        {
-            var ports = new List<int>();
-
-            try
-            {
-                foreach (var part in input.Split(','))
-                {
-                    var trimmed = part.Trim();
-
-                    if (trimmed.Contains('-'))
-                    {
-                        // Range
-                        var range = trimmed.Split('-');
-                        if (range.Length == 2 &&
-                            int.TryParse(range[0].Trim(), out int start) &&
-                            int.TryParse(range[1].Trim(), out int end))
-                        {
-                            for (int i = start; i <= end && i <= 65535; i++)
-                            {
-                                if (i > 0) ports.Add(i);
-                            }
-                        }
-                    }
-                    else if (int.TryParse(trimmed, out int port) && port > 0 && port <= 65535)
-                    {
-                        ports.Add(port);
-                    }
-                }
-            }
-            catch
-            {
-                // Invalid format
-            }
-
-            return ports.Distinct().OrderBy(p => p).ToList();
-        }
-
         private ScanTechnique GetSelectedScanTechnique()
         {
             return ScanTechniqueCombo.SelectedIndex switch
@@ -299,6 +391,18 @@ namespace PortWerks
             };
         }
 
+        private int GetRateLimitValue()
+        {
+            return RateLimitCombo.SelectedIndex switch
+            {
+                1 => 1000,
+                2 => 500,
+                3 => 100,
+                4 => 10,
+                _ => 0
+            };
+        }
+
         private void SetStatus(string status, Color color)
         {
             StatusText.Text = status;
@@ -308,10 +412,24 @@ namespace PortWerks
 
         private void LogConsole(string message)
         {
-            var timestamp = DateTime.Now.ToString("HH:mm:ss");
-            ConsoleOutput.Text += $"[{timestamp}] {message}\n";
+            // Appending inlines avoids rebuilding one ever-growing string per line.
+            var inlines = ConsoleOutput.Inlines;
+            if (inlines.Count > 0)
+            {
+                inlines.Add(new LineBreak());
+            }
+            inlines.Add(new Run($"[{DateTime.Now:HH:mm:ss}] {message}"));
 
-            // Auto-scroll
+            // Each line is a Run plus a LineBreak.
+            while (inlines.Count > MaxConsoleLines * 2)
+            {
+                inlines.Remove(inlines.FirstInline);
+            }
+            if (inlines.FirstInline is LineBreak)
+            {
+                inlines.Remove(inlines.FirstInline);
+            }
+
             if (ConsoleOutput.Parent is ScrollViewer scrollViewer)
             {
                 scrollViewer.ScrollToEnd();

@@ -13,23 +13,12 @@ namespace PortWerks.Core.Models
         public bool EnableOsFingerprinting { get; set; } = false;
         public bool EnableVersionDetection { get; set; } = true;
         public int RateLimitPerSecond { get; set; } = 0; // 0 = no limit
-        public EvasionOptions Evasion { get; set; } = new();
     }
 
     public enum ScanTechnique
     {
         TcpConnect,
-        UdpScan,
-        TcpAck,
-        TcpWindow
-    }
-
-    public class EvasionOptions
-    {
-        public bool UseFragmentation { get; set; } = false;
-        public bool RandomizeSourcePort { get; set; } = false;
-        public int TimingTemplate { get; set; } = 3; // 0=paranoid, 5=insane
-        public List<string> DecoyAddresses { get; set; } = new();
+        UdpScan
     }
 
     public static class CommonPorts

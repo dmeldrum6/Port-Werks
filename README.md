@@ -23,29 +23,29 @@
 - **TCP Connect Scans** - Full three-way handshake for reliable detection
 - **UDP Scans** - UDP port discovery with protocol-specific probes
 - **Service Version Detection** - Identify running services and versions
-- **OS Fingerprinting** - Operating system detection via TCP/IP stack analysis
+- **OS Guess** - Rough operating-system hint from the TTL of a ping reply (not full fingerprinting)
 
 ### Performance Features
 - **Async/Concurrent Scanning** - High-performance multi-threaded architecture
 - **Configurable Worker Pools** - 50 to 500+ concurrent threads
-- **Rate Limiting** - Avoid detection and reduce network strain
+- **Rate Limiting** - Cap new probes per second (10 to 1000/s) to reduce network strain
 - **Adaptive Timing** - Configurable timeout values (1s, 2s, 5s)
 
 ### Output & Reporting
 - **JSON Export** - Machine-readable structured data
 - **XML Export** - Industry-standard format
 - **CSV Export** - Spreadsheet-compatible results
-- **HTML Reports** - Professional, styled reports with security findings
+- **HTML Reports** - Styled reports with script findings and suggested checks
 
 ### Advanced Capabilities
 - **Port Range Specifications** - Single ports, ranges, or preset lists (Top 20, Top 100, Full)
-- **Host Discovery** - Ping sweeps for network reconnaissance
-- **Script Engine** - Extensible custom check system
-  - HTTP header analysis
-  - SSL/TLS information gathering
-  - SMTP command testing
-- **Vulnerability Hints** - Database of common service vulnerabilities
-- **Real-time Progress** - Live scanning statistics and console output
+- **Host Discovery** - DISCOVER button ping-sweeps an address, CIDR block (/16 to /32) or range and lists the hosts that answer
+- **Scripts** - "Run Scripts" probes matching open TCP ports after the scan:
+  - `http-headers`: missing security headers, server version disclosure
+  - `ssl-info`: negotiated TLS version and cipher, certificate expiry, name mismatch, self-signed or untrusted chain, weak key or signature
+  - `smtp-commands`: VRFY/EXPN user enumeration
+- **Suggested Checks** - Generic checks worth doing for each detected service (not verified findings)
+- **Real-time Progress** - Open ports appear as they are found, with live statistics and console output
 
 ### User Interface
 - **Hardware Aesthetic** - Industrial appliance-inspired design
@@ -79,15 +79,8 @@ dotnet run --project src/PortWerks/PortWerks.csproj
 
 ### Binary Release
 
-Download the latest release from the Releases page.
-
-```bash
-# Windows
-PortWerks.exe
-
-# Linux (requires .NET runtime)
-dotnet PortWerks.dll
-```
+Download the latest release from the Releases page and run `PortWerks.exe` (Windows only: the UI is WPF).
+Build output is not committed to the repository.
 
 ## Usage
 
@@ -102,7 +95,8 @@ dotnet PortWerks.dll
 4. **Configure Options**:
    - Concurrency: 50-500 threads
    - Timeout: 1000-5000 ms
-   - Enable service detection, OS fingerprinting, version detection
+   - Rate limit: unlimited or 10-1000 probes per second
+   - Enable service detection, version detection, OS guess, scripts
 5. **Click "START SCAN"**
 
 ### Example Scans
@@ -143,8 +137,8 @@ After a scan completes:
    - Port states (Open, Closed, Filtered)
    - Service identification
    - Version information
-   - Vulnerability hints
-   - Timing statistics
+   - Script findings and suggested checks
+   - Timing statistics (and whether the scan was cancelled part-way)
 
 ## Architecture
 
@@ -156,10 +150,12 @@ Port-Werks/
 │   │   ├── Scanners/            # Scan implementations
 │   │   ├── Export/              # Export formats
 │   │   ├── Scripting/           # Script engine
-│   │   └── Utilities/           # Helper classes
+│   │   └── Utilities/           # Port parsing, host discovery
 │   └── PortWerks/               # WPF UI application
 │       ├── MainWindow.xaml      # UI layout
 │       └── MainWindow.xaml.cs   # UI logic
+├── tests/
+│   └── PortWerks.Core.Tests/    # xUnit tests (run on Windows and Linux)
 └── PortWerks.sln                # Solution file
 ```
 
@@ -193,8 +189,13 @@ dotnet build
 ### Running Tests
 
 ```bash
-dotnet test
+dotnet test tests/PortWerks.Core.Tests
 ```
+
+The tests start small loopback servers (HTTP, SMTP, TLS, UDP) and need no network access.
+CI builds the solution and runs the tests on Windows for every pull request.
+
+The WPF app can also be compiled on Linux (not run) with `dotnet build -p:EnableWindowsTargeting=true`.
 
 ### Contributing
 
@@ -213,7 +214,7 @@ Implement the `IPortScript` interface to create custom port checks:
 ```csharp
 public class MyCustomScript : IPortScript
 {
-    public async Task<ScriptResult> ExecuteAsync(string host, int port)
+    public async Task<ScriptResult> ExecuteAsync(string host, int port, CancellationToken cancellationToken)
     {
         var result = new ScriptResult { Success = true };
         // Your custom logic here
@@ -224,6 +225,9 @@ public class MyCustomScript : IPortScript
 // Register in ScriptEngine
 scriptEngine.RegisterScript("my-check", new MyCustomScript());
 ```
+
+`ScriptEngine.ExecuteScriptAsync` applies a timeout (10 seconds by default) and turns exceptions into a failed `ScriptResult`.
+To run a script automatically after scans, add a rule for it in `ScriptEngine.ScriptsFor`.
 
 ### Custom Exporters
 
@@ -245,7 +249,11 @@ public class MyExporter : IExporter
 
 - No SYN (half-open) scan yet: it needs raw packet access (e.g. Npcap/SharpPcap) and is not implemented
 - UDP scanning cannot definitively determine open vs. filtered states
-- OS fingerprinting accuracy depends on target responsiveness
+- On Windows, TCP scans send each SYN once (no retransmission) so closed ports are reported instantly; on a lossy network a port can show as Filtered, so raise the timeout or rescan to confirm
+- The OS guess only reads the ping TTL; hosts that block ping give no answer
+- Host discovery uses ping only, so hosts that block ICMP echo are not listed
+- Scans one target at a time: discover hosts first, then scan each
+- `ssl-info` sees only the TLS version this machine and the server agree on; use testssl.sh for a full protocol and cipher audit
 - Some services may not respond to generic probes
 - IPv6 support requires additional implementation
 

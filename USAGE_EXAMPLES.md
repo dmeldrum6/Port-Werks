@@ -28,7 +28,8 @@ Timeout: 2000 ms
 Options:
   - Service Detection: ✓
   - Version Detection: ✓
-  - OS Fingerprinting: ✓
+  - OS Guess (TTL): ✓
+  - Run Scripts: ✓ (checks HTTP headers, TLS certificates, SMTP)
 ```
 
 **Expected Results**:
@@ -59,7 +60,8 @@ Timeout: 2000 ms
 Options:
   - Service Detection: ✓
   - Version Detection: ✓
-  - OS Fingerprinting: ✓
+  - OS Guess (TTL): ✓
+  - Run Scripts: ✓ (checks HTTP headers, TLS certificates, SMTP)
 ```
 
 **Expected Results**:
@@ -149,7 +151,7 @@ Options:
 **Phase 1 - Host Discovery**:
 ```
 Target: 192.168.1.0/24
-Method: Ping Sweep (use Host Discovery feature)
+Method: click DISCOVER (ping sweep); live hosts are listed in the console
 ```
 
 **Phase 2 - Service Enumeration**:
@@ -207,7 +209,7 @@ handshake, so connections are still logged by the target):
 Technique: TCP Connect
 Concurrency: 50 threads (low)
 Timeout: 5000 ms (high)
-Rate Limiting: Enabled (optional future feature)
+Rate Limit: 10 / s
 ```
 
 ### Fast Reconnaissance

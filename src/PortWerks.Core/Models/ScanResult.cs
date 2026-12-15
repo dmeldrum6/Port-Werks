@@ -30,7 +30,14 @@ namespace PortWerks.Core.Models
         public string? Banner { get; set; }
         public TimeSpan ResponseTime { get; set; }
         public double ResponseTimeMs => ResponseTime.TotalMilliseconds;
+        /// <summary>
+        /// Generic checks worth doing for this kind of service, chosen from the
+        /// service name alone. Suggestions, not verified findings.
+        /// </summary>
         public List<string> VulnerabilityHints { get; set; } = new();
+
+        /// <summary>Findings from scripts that actually probed this port, as "script: finding".</summary>
+        public List<string> ScriptFindings { get; set; } = new();
     }
 
     public enum PortState

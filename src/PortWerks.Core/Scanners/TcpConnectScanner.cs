@@ -24,6 +24,7 @@ namespace PortWerks.Core.Scanners
             var stopwatch = Stopwatch.StartNew();
 
             using var client = new TcpClient(address.AddressFamily);
+            DisableSynRetransmissions(client.Client);
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -64,6 +65,37 @@ namespace PortWerks.Core.Scanners
             }
 
             return result;
+        }
+
+        // SIO_TCP_INITIAL_RTO = _WSAIOW(IOC_VENDOR, 17)
+        private const int SioTcpInitialRto = unchecked((int)0x98000011);
+
+        // TCP_INITIAL_RTO_PARAMETERS { USHORT Rtt; UCHAR MaxSynRetransmissions; }:
+        // Rtt = TCP_INITIAL_RTO_UNSPECIFIED_RTT (0xFFFF, keep the system default),
+        // MaxSynRetransmissions = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS (0xFE).
+        private static readonly byte[] NoSynRetransmissions = { 0xFF, 0xFF, 0xFE, 0x00 };
+
+        /// <summary>
+        /// Windows answers a refused connect (RST) by resending the SYN twice
+        /// before giving up, so every closed port takes about 2 seconds and
+        /// shows as Filtered whenever the timeout is shorter than that. Turning
+        /// SYN retransmission off makes a refusal fail at once. The cost: a SYN
+        /// lost on the network is not retried, so on lossy links a port can
+        /// show as Filtered; raise the timeout or rescan to confirm.
+        /// Other systems report a refusal at once already.
+        /// </summary>
+        private static void DisableSynRetransmissions(Socket socket)
+        {
+            if (!OperatingSystem.IsWindows()) return;
+
+            try
+            {
+                socket.IOControl(SioTcpInitialRto, NoSynRetransmissions, null);
+            }
+            catch (SocketException)
+            {
+                // Not supported before Windows 10 1703: keep the default behaviour.
+            }
         }
     }
 }
