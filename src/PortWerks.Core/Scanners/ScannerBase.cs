@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
@@ -44,6 +45,7 @@ namespace PortWerks.Core.Scanners
             };
 
             var portResults = new ConcurrentBag<PortResult>();
+            var unreported = new ConcurrentQueue<PortResult>();
             var totalPorts = config.Ports.Count;
             var scannedCount = 0;
             var openCount = 0;
@@ -68,6 +70,11 @@ namespace PortWerks.Core.Scanners
 
                     var portResult = await ScanPortAsync(address, port, config, token);
                     portResults.Add(portResult);
+                    if (progress != null)
+                    {
+                        // Enqueued before the count goes up, so the final report drains everything.
+                        unreported.Enqueue(portResult);
+                    }
 
                     var scanned = Interlocked.Increment(ref scannedCount);
                     var open = portResult.State == PortState.Open
@@ -86,8 +93,15 @@ namespace PortWerks.Core.Scanners
                         return;
                     }
 
+                    var newResults = new List<PortResult>();
+                    while (unreported.TryDequeue(out var pending))
+                    {
+                        newResults.Add(pending);
+                    }
+
                     progress.Report(new ScanProgress
                     {
+                        NewResults = newResults,
                         PortsScanned = scanned,
                         TotalPorts = totalPorts,
                         OpenPortsFound = open,

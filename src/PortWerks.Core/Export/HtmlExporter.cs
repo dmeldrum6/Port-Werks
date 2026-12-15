@@ -29,7 +29,8 @@ namespace PortWerks.Core.Export
             sb.AppendLine("        .closed { color: #ff0000; }");
             sb.AppendLine("        .filtered { color: #ffaa00; }");
             sb.AppendLine("        .summary { background: #1a1a1a; padding: 15px; margin: 20px 0; border: 1px solid #00ff00; }");
-            sb.AppendLine("        .vuln { color: #ff6600; font-style: italic; }");
+            sb.AppendLine("        .finding { color: #ff3333; }");
+            sb.AppendLine("        .vuln { color: #999; font-style: italic; }");
             sb.AppendLine("    </style>");
             sb.AppendLine("</head>");
             sb.AppendLine("<body>");
@@ -56,6 +57,7 @@ namespace PortWerks.Core.Export
             sb.AppendLine("    </div>");
 
             sb.AppendLine("    <h2>Port Scan Results</h2>");
+            sb.AppendLine("    <p style='color:#888'>Script findings come from probes run against the port. Suggested checks are generic ideas for the detected service and have not been verified.</p>");
             sb.AppendLine("    <table>");
             sb.AppendLine("        <tr>");
             sb.AppendLine("            <th>Port</th>");
@@ -65,7 +67,8 @@ namespace PortWerks.Core.Export
             sb.AppendLine("            <th>Version</th>");
             sb.AppendLine("            <th>Response Time</th>");
             sb.AppendLine("            <th>Banner</th>");
-            sb.AppendLine("            <th>Vulnerability Hints</th>");
+            sb.AppendLine("            <th>Script Findings</th>");
+            sb.AppendLine("            <th>Suggested Checks</th>");
             sb.AppendLine("        </tr>");
 
             foreach (var port in result.PortResults)
@@ -84,6 +87,7 @@ namespace PortWerks.Core.Export
                 sb.AppendLine($"            <td>{EscapeHtml(port.ServiceVersion)}</td>");
                 sb.AppendLine($"            <td>{port.ResponseTime.TotalMilliseconds:F2} ms</td>");
                 sb.AppendLine($"            <td><pre>{EscapeHtml(port.Banner)}</pre></td>");
+                sb.AppendLine($"            <td class='finding'>{string.Join("<br>", port.ScriptFindings.Select(EscapeHtml))}</td>");
                 sb.AppendLine($"            <td class='vuln'>{string.Join("<br>", port.VulnerabilityHints.Select(EscapeHtml))}</td>");
                 sb.AppendLine("        </tr>");
             }

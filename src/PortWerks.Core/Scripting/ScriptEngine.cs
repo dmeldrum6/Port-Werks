@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using PortWerks.Core.Models;
 
 namespace PortWerks.Core.Scripting
 {
@@ -74,6 +79,66 @@ namespace PortWerks.Core.Scripting
         }
 
         public IEnumerable<string> GetAvailableScripts() => _scripts.Keys;
+
+        private static readonly HashSet<int> HttpPorts = new() { 80, 81, 591, 3000, 5000, 8000, 8008, 8080, 8081, 8888 };
+        private static readonly HashSet<int> TlsPorts = new() { 443, 465, 636, 853, 993, 995, 8443 };
+        private static readonly HashSet<int> SmtpPorts = new() { 25, 587, 2525 };
+
+        /// <summary>
+        /// Picks the built-in scripts that suit an open TCP port, from its
+        /// banner, detected service name or port number.
+        /// </summary>
+        public static IReadOnlyList<string> ScriptsFor(PortResult port)
+        {
+            var scripts = new List<string>();
+            if (port.State != PortState.Open || port.Protocol != Protocol.TCP) return scripts;
+
+            var banner = port.Banner ?? string.Empty;
+            var service = port.ServiceName ?? string.Empty;
+
+            if (banner.StartsWith("HTTP/", StringComparison.Ordinal) || (service.StartsWith("http", StringComparison.Ordinal) && service is not ("https" or "https-alt")) || HttpPorts.Contains(port.Port))
+                scripts.Add("http-headers");
+            if (TlsPorts.Contains(port.Port) || service is "https" or "https-alt")
+                scripts.Add("ssl-info");
+            if (SmtpPorts.Contains(port.Port) || service == "smtp" || (banner.StartsWith("220", StringComparison.Ordinal) && banner.Contains("SMTP", StringComparison.OrdinalIgnoreCase)))
+                scripts.Add("smtp-commands");
+
+            return scripts;
+        }
+
+        /// <summary>
+        /// Runs the matching scripts against every open port of
+        /// <paramref name="scan"/> and stores their findings (or errors) in
+        /// <see cref="PortResult.ScriptFindings"/>. Returns how many scripts ran.
+        /// </summary>
+        public async Task<int> RunApplicableScriptsAsync(
+            ScanResult scan, int maxConcurrency = 8, CancellationToken cancellationToken = default)
+        {
+            var work = scan.PortResults
+                .SelectMany(p => ScriptsFor(p).Select(name => (Port: p, Name: name)))
+                .ToList();
+
+            var options = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Max(1, maxConcurrency),
+                CancellationToken = cancellationToken
+            };
+
+            await Parallel.ForEachAsync(work, options, async (item, token) =>
+            {
+                var outcome = await ExecuteScriptAsync(item.Name, scan.TargetHost, item.Port.Port, cancellationToken: token);
+                var lines = outcome.Success
+                    ? outcome.Findings.Select(f => $"{item.Name}: {f}")
+                    : new[] { $"{item.Name}: error: {outcome.Error}" };
+
+                lock (item.Port.ScriptFindings)
+                {
+                    item.Port.ScriptFindings.AddRange(lines);
+                }
+            });
+
+            return work.Count;
+        }
     }
 
     public interface IPortScript
@@ -157,18 +222,103 @@ namespace PortWerks.Core.Scripting
         }
     }
 
+    /// <summary>
+    /// Completes a TLS handshake and reports the negotiated protocol and
+    /// cipher plus certificate problems (expiry, name mismatch, untrusted or
+    /// self-signed chain, weak key or signature). Only the protocol this
+    /// machine and the server agree on is seen; testing every protocol
+    /// version and cipher still needs a dedicated tool such as testssl.sh.
+    /// </summary>
     public class SslInfoScript : IPortScript
     {
-        public Task<ScriptResult> ExecuteAsync(string host, int port, CancellationToken cancellationToken)
+        private static readonly TimeSpan ExpiryWarning = TimeSpan.FromDays(30);
+
+        public async Task<ScriptResult> ExecuteAsync(string host, int port, CancellationToken cancellationToken)
         {
             var result = new ScriptResult { Success = true };
 
-            // Note: Full SSL/TLS analysis would require additional libraries
-            // This is a simplified version
-            result.Data["Note"] = "SSL/TLS analysis requires extended implementation";
-            result.Findings.Add("Recommend using tools like SSLScan or TestSSL for comprehensive SSL analysis");
+            using var client = new TcpClient();
+            await client.ConnectAsync(host, port, cancellationToken);
 
-            return Task.FromResult(result);
+            var policyErrors = SslPolicyErrors.None;
+            X509ChainStatusFlags chainFlags = X509ChainStatusFlags.NoError;
+
+            using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false,
+                (_, _, chain, errors) =>
+                {
+                    // Accept anything: the goal is to report problems, not to refuse them.
+                    policyErrors = errors;
+                    if (chain != null)
+                    {
+                        foreach (var status in chain.ChainStatus) chainFlags |= status.Status;
+                    }
+                    return true;
+                });
+
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = host,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            }, cancellationToken);
+
+            result.Data["Protocol"] = ssl.SslProtocol.ToString();
+            try
+            {
+                result.Data["Cipher"] = ssl.NegotiatedCipherSuite.ToString();
+            }
+            catch (NotSupportedException)
+            {
+                // Not reported on every platform.
+            }
+
+            // SslProtocols values grow with the version: anything below TLS 1.2 is outdated.
+            if (ssl.SslProtocol != SslProtocols.None && ssl.SslProtocol < SslProtocols.Tls12)
+            {
+                result.Findings.Add($"Negotiated outdated protocol {ssl.SslProtocol} (TLS 1.2+ expected)");
+            }
+
+            if (ssl.RemoteCertificate == null)
+            {
+                result.Findings.Add("Server sent no certificate");
+                return result;
+            }
+
+            using var cert = new X509Certificate2(ssl.RemoteCertificate);
+            result.Data["Subject"] = cert.Subject;
+            result.Data["Issuer"] = cert.Issuer;
+            result.Data["NotBefore"] = cert.NotBefore.ToString("yyyy-MM-dd");
+            result.Data["NotAfter"] = cert.NotAfter.ToString("yyyy-MM-dd");
+            result.Data["SignatureAlgorithm"] = cert.SignatureAlgorithm.FriendlyName ?? cert.SignatureAlgorithm.Value ?? "unknown";
+
+            var now = DateTime.Now;
+            if (cert.NotAfter < now)
+                result.Findings.Add($"Certificate expired on {cert.NotAfter:yyyy-MM-dd}");
+            else if (cert.NotAfter - now < ExpiryWarning)
+                result.Findings.Add($"Certificate expires soon ({cert.NotAfter:yyyy-MM-dd})");
+            if (cert.NotBefore > now)
+                result.Findings.Add($"Certificate not valid until {cert.NotBefore:yyyy-MM-dd}");
+
+            if (policyErrors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
+                result.Findings.Add($"Certificate name does not match '{host}'");
+
+            if (cert.SubjectName.RawData.AsSpan().SequenceEqual(cert.IssuerName.RawData))
+                result.Findings.Add("Self-signed certificate");
+            else if (policyErrors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors))
+                result.Findings.Add($"Certificate chain is not trusted ({chainFlags})");
+
+            var signature = result.Data["SignatureAlgorithm"].ToLowerInvariant();
+            if (signature.Contains("md5") || signature.Contains("sha1"))
+                result.Findings.Add($"Weak certificate signature ({result.Data["SignatureAlgorithm"]})");
+
+            using var rsa = cert.GetRSAPublicKey();
+            if (rsa != null)
+            {
+                result.Data["KeySize"] = $"RSA {rsa.KeySize}";
+                if (rsa.KeySize < 2048)
+                    result.Findings.Add($"Weak RSA key ({rsa.KeySize} bits)");
+            }
+
+            return result;
         }
     }
 

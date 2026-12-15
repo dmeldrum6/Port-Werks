@@ -43,6 +43,8 @@ namespace PortWerks.Core.Export
                             Optional("ServiceVersion", p.ServiceVersion),
                             Optional("Banner", p.Banner),
                             new XElement("ResponseTimeMs", Number(p.ResponseTime.TotalMilliseconds)),
+                            new XElement("ScriptFindings",
+                                p.ScriptFindings.Select(f => new XElement("Finding", StripInvalidXmlChars(f)))),
                             new XElement("VulnerabilityHints",
                                 p.VulnerabilityHints.Select(h => new XElement("Hint", h))))))));
 
