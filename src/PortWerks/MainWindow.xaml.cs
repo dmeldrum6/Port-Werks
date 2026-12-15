@@ -70,7 +70,6 @@ namespace PortWerks
             {
                 IScanner scanner = config.Technique switch
                 {
-                    ScanTechnique.SynScan => new SynScanner(),
                     ScanTechnique.UdpScan => new UdpScanner(),
                     _ => new TcpConnectScanner()
                 };
@@ -94,8 +93,16 @@ namespace PortWerks
 
                 // Update results
                 ResultsDataGrid.ItemsSource = _currentResult.PortResults;
+                OpenPortsText.Text = _currentResult.Statistics.OpenPorts.ToString();
                 ClosedPortsText.Text = _currentResult.Statistics.ClosedPorts.ToString();
                 FilteredPortsText.Text = _currentResult.Statistics.FilteredPorts.ToString();
+
+                if (_currentResult.WasCancelled)
+                {
+                    LogConsole($"Scan cancelled by user. Showing {_currentResult.PortResults.Count} of {_currentResult.Statistics.TotalPorts} ports.");
+                    SetStatus("CANCELLED", Colors.Orange);
+                    return;
+                }
 
                 // OS Detection if enabled
                 if (config.EnableOsFingerprinting)
@@ -112,12 +119,6 @@ namespace PortWerks
                           $"{_currentResult.Statistics.FilteredPorts} filtered");
 
                 SetStatus("COMPLETE", Colors.Green);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                LogConsole($"ERROR: {ex.Message}");
-                MessageBox.Show(ex.Message, "Authorization Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                SetStatus("ERROR", Colors.Red);
             }
             catch (OperationCanceledException)
             {
@@ -201,7 +202,7 @@ namespace PortWerks
             var dialog = new SaveFileDialog
             {
                 Filter = $"{exporter.GetType().Name}|*{exporter.FileExtension}",
-                FileName = $"portscan_{_currentResult.TargetHost}_{DateTime.Now:yyyyMMdd_HHmmss}{exporter.FileExtension}"
+                FileName = $"portscan_{SafeFileNamePart(_currentResult.TargetHost)}_{DateTime.Now:yyyyMMdd_HHmmss}{exporter.FileExtension}"
             };
 
             if (dialog.ShowDialog() == true)
@@ -219,6 +220,13 @@ namespace PortWerks
                     MessageBox.Show($"Export failed: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+        }
+
+        /// <summary>Replaces characters Windows forbids in file names, such as the colons of an IPv6 address.</summary>
+        private static string SafeFileNamePart(string value)
+        {
+            var invalid = Path.GetInvalidFileNameChars().Concat(new[] { ':', '/', '\\' }).ToHashSet();
+            return new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
         }
 
         private List<int> ParsePorts(string input)
@@ -263,8 +271,7 @@ namespace PortWerks
         {
             return ScanTechniqueCombo.SelectedIndex switch
             {
-                1 => ScanTechnique.SynScan,
-                2 => ScanTechnique.UdpScan,
+                1 => ScanTechnique.UdpScan,
                 _ => ScanTechnique.TcpConnect
             };
         }

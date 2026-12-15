@@ -53,7 +53,7 @@ Options:
 ```
 Target: 10.0.0.1
 Ports: Top 100 Ports (Quick Select)
-Technique: SYN Scan (run as administrator)
+Technique: TCP Connect
 Concurrency: 200 threads
 Timeout: 2000 ms
 Options:
@@ -198,12 +198,13 @@ Options:
 
 ## Advanced Techniques
 
-### Stealth Scanning
+### Low-Noise Scanning
 
-For scenarios requiring minimal detection:
+For scenarios requiring minimal detection (note: TCP Connect completes the full
+handshake, so connections are still logged by the target):
 
 ```
-Technique: SYN Scan
+Technique: TCP Connect
 Concurrency: 50 threads (low)
 Timeout: 5000 ms (high)
 Rate Limiting: Enabled (optional future feature)
@@ -227,7 +228,7 @@ For thorough security assessment:
 
 ```
 Ports: Full Scan (1-65535)
-Technique: SYN Scan
+Technique: TCP Connect
 Concurrency: 200 threads
 Timeout: 2000 ms
 Options: All enabled
@@ -272,11 +273,6 @@ Export: HTML + JSON
 - Check firewall rules
 - Increase timeout values
 - Try different scan techniques
-
-### SYN Scan Fails
-- Run application as Administrator
-- Install WinPcap/Npcap on Windows
-- Fall back to TCP Connect scan
 
 ### Slow Performance
 - Reduce concurrency

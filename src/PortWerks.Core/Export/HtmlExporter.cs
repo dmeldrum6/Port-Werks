@@ -37,7 +37,7 @@ namespace PortWerks.Core.Export
             sb.AppendLine("    <h1>Port Werks Security Scan Report</h1>");
 
             sb.AppendLine("    <div class='summary'>");
-            sb.AppendLine($"        <strong>Target:</strong> {result.TargetHost}<br>");
+            sb.AppendLine($"        <strong>Target:</strong> {EscapeHtml(result.TargetHost)}<br>");
             sb.AppendLine($"        <strong>Scan Time:</strong> {result.ScanStartTime:yyyy-MM-dd HH:mm:ss} - {result.ScanEndTime:yyyy-MM-dd HH:mm:ss}<br>");
             sb.AppendLine($"        <strong>Duration:</strong> {result.Duration.TotalSeconds:F2} seconds<br>");
             sb.AppendLine($"        <strong>Total Ports:</strong> {result.Statistics.TotalPorts}<br>");
@@ -47,7 +47,11 @@ namespace PortWerks.Core.Export
             sb.AppendLine($"        <strong>Scan Speed:</strong> {result.Statistics.PortsPerSecond:F2} ports/sec<br>");
             if (!string.IsNullOrEmpty(result.OperatingSystem))
             {
-                sb.AppendLine($"        <strong>OS Detection:</strong> {result.OperatingSystem}<br>");
+                sb.AppendLine($"        <strong>OS Detection:</strong> {EscapeHtml(result.OperatingSystem)}<br>");
+            }
+            if (result.WasCancelled)
+            {
+                sb.AppendLine($"        <strong>Note:</strong> scan was cancelled; {result.PortResults.Count} of {result.Statistics.TotalPorts} ports were scanned<br>");
             }
             sb.AppendLine("    </div>");
 
@@ -66,13 +70,18 @@ namespace PortWerks.Core.Export
 
             foreach (var port in result.PortResults)
             {
-                var stateClass = port.State.ToString().ToLower();
+                var stateClass = port.State switch
+                {
+                    PortState.Open => "open",
+                    PortState.Closed => "closed",
+                    _ => "filtered"
+                };
                 sb.AppendLine("        <tr>");
                 sb.AppendLine($"            <td>{port.Port}</td>");
                 sb.AppendLine($"            <td class='{stateClass}'>{port.State}</td>");
                 sb.AppendLine($"            <td>{port.Protocol}</td>");
-                sb.AppendLine($"            <td>{port.ServiceName ?? "-"}</td>");
-                sb.AppendLine($"            <td>{port.ServiceVersion ?? "-"}</td>");
+                sb.AppendLine($"            <td>{EscapeHtml(port.ServiceName)}</td>");
+                sb.AppendLine($"            <td>{EscapeHtml(port.ServiceVersion)}</td>");
                 sb.AppendLine($"            <td>{port.ResponseTime.TotalMilliseconds:F2} ms</td>");
                 sb.AppendLine($"            <td><pre>{EscapeHtml(port.Banner)}</pre></td>");
                 sb.AppendLine($"            <td class='vuln'>{string.Join("<br>", port.VulnerabilityHints.Select(EscapeHtml))}</td>");
@@ -96,7 +105,8 @@ namespace PortWerks.Core.Export
                 .Replace("&", "&amp;")
                 .Replace("<", "&lt;")
                 .Replace(">", "&gt;")
-                .Replace("\"", "&quot;");
+                .Replace("\"", "&quot;")
+                .Replace("'", "&#39;");
         }
     }
 }

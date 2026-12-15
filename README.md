@@ -21,7 +21,6 @@
 
 ### Scanning Techniques
 - **TCP Connect Scans** - Full three-way handshake for reliable detection
-- **SYN Scans** - Stealth half-open scans (requires administrator privileges)
 - **UDP Scans** - UDP port discovery with protocol-specific probes
 - **Service Version Detection** - Identify running services and versions
 - **OS Fingerprinting** - Operating system detection via TCP/IP stack analysis
@@ -58,7 +57,7 @@
 
 - **Operating System**: Windows 10/11 or Linux with .NET 8.0
 - **.NET Runtime**: .NET 8.0 SDK or later
-- **Privileges**: Administrator/root for SYN scans (optional)
+- **Privileges**: None required (no raw-socket scan types yet)
 - **Memory**: 512 MB RAM minimum
 - **Disk Space**: 100 MB
 
@@ -99,7 +98,7 @@ dotnet PortWerks.dll
    - Individual: `80,443,22`
    - Ranges: `1-1000`
    - Presets: Select "Top 20" or "Top 100" from dropdown
-3. **Choose Scan Type**: TCP Connect, SYN Scan, or UDP Scan
+3. **Choose Scan Type**: TCP Connect or UDP Scan
 4. **Configure Options**:
    - Concurrency: 50-500 threads
    - Timeout: 1000-5000 ms
@@ -121,7 +120,7 @@ Options: Service Detection ✓, Version Detection ✓
 ```
 Target: 192.168.1.100
 Ports: Top 100 Ports
-Technique: SYN Scan
+Technique: TCP Connect
 Concurrency: 200 threads
 Options: All enabled ✓
 ```
@@ -179,9 +178,8 @@ Port-Werks/
 - Report findings through proper channels
 
 ### Stealth Considerations
-- SYN scans are less detectable than full TCP connects
+- TCP Connect completes the full handshake and is logged by most targets; there is no half-open (SYN) scan yet
 - Slower scan rates reduce detection probability
-- Fragmentation and timing options available in configuration
 
 ## Development
 
@@ -245,7 +243,7 @@ public class MyExporter : IExporter
 
 ## Known Limitations
 
-- SYN scanning on Windows requires WinPcap/Npcap for raw socket access
+- No SYN (half-open) scan yet: it needs raw packet access (e.g. Npcap/SharpPcap) and is not implemented
 - UDP scanning cannot definitively determine open vs. filtered states
 - OS fingerprinting accuracy depends on target responsiveness
 - Some services may not respond to generic probes

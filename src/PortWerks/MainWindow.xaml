@@ -84,7 +84,6 @@
                         <TextBlock Text="SCAN TECHNIQUE" Foreground="#888" FontFamily="Consolas" FontSize="10"/>
                         <ComboBox x:Name="ScanTechniqueCombo" SelectedIndex="0">
                             <ComboBoxItem Content="TCP Connect"/>
-                            <ComboBoxItem Content="SYN Scan (Stealth)"/>
                             <ComboBoxItem Content="UDP Scan"/>
                         </ComboBox>
                     </StackPanel>
@@ -190,7 +189,7 @@
                             <DataGridTextColumn Header="PROTOCOL" Binding="{Binding Protocol}" Width="80"/>
                             <DataGridTextColumn Header="SERVICE" Binding="{Binding ServiceName}" Width="120"/>
                             <DataGridTextColumn Header="VERSION" Binding="{Binding ServiceVersion}" Width="150"/>
-                            <DataGridTextColumn Header="RESPONSE (ms)" Binding="{Binding ResponseTime}" Width="120"/>
+                            <DataGridTextColumn Header="RESPONSE (ms)" Binding="{Binding ResponseTimeMs, StringFormat=F1}" Width="120"/>
                             <DataGridTextColumn Header="BANNER" Binding="{Binding Banner}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
