@@ -12,6 +12,12 @@ namespace PortWerks.Core.Models
         public List<PortResult> PortResults { get; set; } = new();
         public string? OperatingSystem { get; set; }
         public ScanStatistics Statistics { get; set; } = new();
+
+        /// <summary>
+        /// True when the scan was stopped before every port was scanned;
+        /// PortResults then holds only the ports that finished.
+        /// </summary>
+        public bool WasCancelled { get; set; }
     }
 
     public class PortResult
@@ -23,6 +29,7 @@ namespace PortWerks.Core.Models
         public string? ServiceVersion { get; set; }
         public string? Banner { get; set; }
         public TimeSpan ResponseTime { get; set; }
+        public double ResponseTimeMs => ResponseTime.TotalMilliseconds;
         public List<string> VulnerabilityHints { get; set; } = new();
     }
 
@@ -46,6 +53,7 @@ namespace PortWerks.Core.Models
         public int TotalPorts { get; set; }
         public int OpenPorts { get; set; }
         public int ClosedPorts { get; set; }
+        /// <summary>Filtered plus open|filtered ports.</summary>
         public int FilteredPorts { get; set; }
         public double PortsPerSecond { get; set; }
     }

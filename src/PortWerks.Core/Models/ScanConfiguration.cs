@@ -19,7 +19,6 @@ namespace PortWerks.Core.Models
     public enum ScanTechnique
     {
         TcpConnect,
-        SynScan,
         UdpScan,
         TcpAck,
         TcpWindow

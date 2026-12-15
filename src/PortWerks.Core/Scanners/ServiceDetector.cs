@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,14 +10,27 @@ namespace PortWerks.Core.Scanners
 {
     public class ServiceDetector
     {
+        /// <summary>How long to wait for a service that speaks first (SSH, FTP, SMTP...).</summary>
+        private const int BannerWaitMs = 1000;
+
+        /// <summary>How long to wait for an answer to our HTTP probe.</summary>
+        private const int ProbeWaitMs = 1500;
+
         private static readonly Dictionary<int, string> CommonServices = new()
         {
             { 20, "ftp-data" }, { 21, "ftp" }, { 22, "ssh" }, { 23, "telnet" },
             { 25, "smtp" }, { 53, "dns" }, { 80, "http" }, { 110, "pop3" },
-            { 143, "imap" }, { 443, "https" }, { 445, "smb" }, { 3306, "mysql" },
-            { 3389, "rdp" }, { 5432, "postgresql" }, { 5900, "vnc" }, { 6379, "redis" },
-            { 8080, "http-proxy" }, { 27017, "mongodb" }
+            { 143, "imap" }, { 443, "https" }, { 445, "smb" }, { 465, "smtps" },
+            { 587, "submission" }, { 636, "ldaps" }, { 993, "imaps" }, { 995, "pop3s" },
+            { 3306, "mysql" }, { 3389, "rdp" }, { 5432, "postgresql" }, { 5900, "vnc" },
+            { 6379, "redis" }, { 8080, "http-proxy" }, { 8443, "https-alt" }, { 27017, "mongodb" }
         };
+
+        /// <summary>
+        /// Ports that normally expect a TLS handshake first. Sending plaintext
+        /// HTTP to them only produces an alert or garbage.
+        /// </summary>
+        private static readonly HashSet<int> TlsPorts = new() { 443, 465, 636, 853, 989, 990, 992, 993, 995, 3389, 8443 };
 
         private static readonly Dictionary<string, List<string>> VulnerabilityDatabase = new()
         {
@@ -34,85 +47,107 @@ namespace PortWerks.Core.Scanners
             { "redis", new List<string> { "Test for unauthenticated access", "Check for command injection" } }
         };
 
-        public async Task<ServiceInfo> DetectServiceAsync(TcpClient client, int port, CancellationToken cancellationToken)
+        private static readonly Regex[] VersionPatterns =
+        {
+            new(@"(\d+\.\d+\.\d+)", RegexOptions.Compiled),
+            new(@"(\d+\.\d+)", RegexOptions.Compiled)
+        };
+
+        public async Task<ServiceInfo> DetectServiceAsync(
+            TcpClient client, int port, bool detectVersion, CancellationToken cancellationToken)
         {
             var serviceInfo = new ServiceInfo
             {
                 ServiceName = CommonServices.TryGetValue(port, out var serviceName) ? serviceName : "unknown"
             };
 
-            try
+            if (client.Connected)
             {
-                if (!client.Connected) return serviceInfo;
-
-                var stream = client.GetStream();
-                stream.ReadTimeout = 2000;
-                stream.WriteTimeout = 2000;
-
-                // Try to grab banner
-                var banner = await TryGetBannerAsync(stream, cancellationToken);
-                if (!string.IsNullOrWhiteSpace(banner))
+                try
                 {
-                    serviceInfo.Banner = banner;
-                    serviceInfo.Version = ExtractVersion(banner);
+                    var banner = await TryGetBannerAsync(client.GetStream(), port, cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(banner))
+                    {
+                        serviceInfo.Banner = banner;
+                        serviceInfo.ServiceName = IdentifyFromBanner(banner) ?? serviceInfo.ServiceName;
+                        if (detectVersion)
+                        {
+                            serviceInfo.Version = ExtractVersion(banner);
+                        }
+                    }
                 }
-
-                // Get vulnerability hints
-                if (VulnerabilityDatabase.TryGetValue(serviceInfo.ServiceName, out var hints))
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    serviceInfo.VulnerabilityHints = new List<string>(hints);
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // Best effort: the port is still open even if the service
+                    // closed the connection or answered with something odd.
                 }
             }
-            catch
+
+            if (VulnerabilityDatabase.TryGetValue(serviceInfo.ServiceName, out var hints))
             {
-                // Silent fail - service detection is best effort
+                serviceInfo.VulnerabilityHints = new List<string>(hints);
             }
 
             return serviceInfo;
         }
 
-        private async Task<string?> TryGetBannerAsync(NetworkStream stream, CancellationToken cancellationToken)
+        private static async Task<string?> TryGetBannerAsync(NetworkStream stream, int port, CancellationToken cancellationToken)
         {
+            var buffer = new byte[4096];
+
+            // 1. Many services (SSH, FTP, SMTP, POP3, IMAP, MySQL...) speak first,
+            //    but not instantly: give them a moment before probing.
+            var bytesRead = await ReadWithTimeoutAsync(stream, buffer, BannerWaitMs, cancellationToken);
+            if (bytesRead > 0)
+            {
+                return BannerText.FromBytes(buffer, bytesRead);
+            }
+
+            // 2. Silent service. Only try HTTP where plaintext makes sense.
+            if (TlsPorts.Contains(port))
+            {
+                return null;
+            }
+
+            var request = Encoding.ASCII.GetBytes("HEAD / HTTP/1.0\r\n\r\n");
+            await stream.WriteAsync(request, cancellationToken);
+
+            bytesRead = await ReadWithTimeoutAsync(stream, buffer, ProbeWaitMs, cancellationToken);
+            return bytesRead > 0 ? BannerText.FromBytes(buffer, bytesRead) : null;
+        }
+
+        /// <summary>Returns 0 when nothing arrives in time; rethrows a user cancel.</summary>
+        private static async Task<int> ReadWithTimeoutAsync(
+            NetworkStream stream, byte[] buffer, int timeoutMs, CancellationToken cancellationToken)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(timeoutMs);
             try
             {
-                var buffer = new byte[4096];
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(1000);
-
-                // Some services send banner immediately
-                if (stream.DataAvailable)
-                {
-                    var bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, cts.Token);
-                    return Encoding.ASCII.GetString(buffer, 0, bytesRead).Trim();
-                }
-
-                // For HTTP, send a request
-                var request = Encoding.ASCII.GetBytes("HEAD / HTTP/1.0\r\n\r\n");
-                await stream.WriteAsync(request, 0, request.Length, cts.Token);
-                await stream.FlushAsync(cts.Token);
-
-                var bytesRead2 = await stream.ReadAsync(buffer, 0, buffer.Length, cts.Token);
-                if (bytesRead2 > 0)
-                {
-                    return Encoding.ASCII.GetString(buffer, 0, bytesRead2).Trim();
-                }
+                return await stream.ReadAsync(buffer, timeout.Token);
             }
-            catch
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // Silent fail
+                return 0;
             }
+        }
 
+        private static string? IdentifyFromBanner(string banner)
+        {
+            if (banner.StartsWith("SSH-", StringComparison.Ordinal)) return "ssh";
+            if (banner.StartsWith("HTTP/", StringComparison.Ordinal)) return "http";
             return null;
         }
 
-        private string? ExtractVersion(string banner)
+        private static string? ExtractVersion(string banner)
         {
-            // Simple version extraction - looks for common patterns
-            var patterns = new[] { @"(\d+\.\d+\.\d+)", @"(\d+\.\d+)" };
-
-            foreach (var pattern in patterns)
+            foreach (var pattern in VersionPatterns)
             {
-                var match = System.Text.RegularExpressions.Regex.Match(banner, pattern);
+                var match = pattern.Match(banner);
                 if (match.Success)
                 {
                     return match.Groups[1].Value;

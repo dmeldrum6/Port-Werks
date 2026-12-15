@@ -78,7 +78,16 @@ namespace PortWerks.Core.Utilities
                     var startBytes = start.GetAddressBytes();
                     var endBytes = end.GetAddressBytes();
 
-                    for (byte i = startBytes[3]; i <= endBytes[3]; i++)
+                    if (startBytes.Length != 4 || endBytes.Length != 4 ||
+                        startBytes[0] != endBytes[0] || startBytes[1] != endBytes[1] || startBytes[2] != endBytes[2])
+                    {
+                        throw new ArgumentException(
+                            "Address ranges must be IPv4 and differ only in the last octet, e.g. 192.168.1.1-192.168.1.50.",
+                            nameof(subnet));
+                    }
+
+                    // int, not byte: a byte counter wraps from 255 to 0 and never ends.
+                    for (int i = startBytes[3]; i <= endBytes[3]; i++)
                     {
                         hosts.Add($"{startBytes[0]}.{startBytes[1]}.{startBytes[2]}.{i}");
                     }
