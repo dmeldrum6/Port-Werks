@@ -67,15 +67,42 @@ public class ScannerTests
             TargetHost = "127.0.0.1",
             Ports = new[] { silent.Port }.Concat(Enumerable.Range(20000, 3000)).ToList(),
             MaxConcurrentScans = 5,
-            RateLimitPerSecond = 2000
+            RateLimitPerSecond = 2000 // at least 1.5 s for the whole list, so there is time to cancel
         };
 
-        using var cts = new CancellationTokenSource(300);
-        var result = await new TcpConnectScanner().ScanAsync(config, null, cts.Token);
+        // Cancel once some ports have finished, rather than after a fixed delay,
+        // so the test does not depend on how fast this machine refuses connections.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var finished = 0;
+        var progress = new SyncProgress(p =>
+        {
+            if (Interlocked.Add(ref finished, p.NewResults.Count) >= 20) cts.Cancel();
+        });
+
+        var result = await new TcpConnectScanner().ScanAsync(config, progress, cts.Token);
 
         Assert.True(result.WasCancelled);
-        Assert.InRange(result.PortResults.Count, 1, config.Ports.Count - 1);
+        Assert.InRange(result.PortResults.Count, 20, config.Ports.Count - 1);
         Assert.DoesNotContain(result.PortResults, p => p.State == PortState.Filtered);
+    }
+
+    [Fact]
+    public async Task ClosedPortsAreRefusedQuickly()
+    {
+        // Guards against Windows retrying the SYN after a RST (about 2 s per closed port).
+        var config = new ScanConfiguration
+        {
+            TargetHost = "127.0.0.1",
+            Ports = Enumerable.Range(23000, 50).ToList(),
+            MaxConcurrentScans = 50,
+            TimeoutMs = 1000,
+            EnableServiceDetection = false
+        };
+        var sw = Stopwatch.StartNew();
+        var result = await new TcpConnectScanner().ScanAsync(config);
+
+        Assert.All(result.PortResults, p => Assert.Equal(PortState.Closed, p.State));
+        Assert.True(sw.Elapsed.TotalSeconds < 1, $"took {sw.Elapsed.TotalSeconds:F1}s");
     }
 
     [Fact]

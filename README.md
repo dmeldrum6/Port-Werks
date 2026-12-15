@@ -249,6 +249,7 @@ public class MyExporter : IExporter
 
 - No SYN (half-open) scan yet: it needs raw packet access (e.g. Npcap/SharpPcap) and is not implemented
 - UDP scanning cannot definitively determine open vs. filtered states
+- On Windows, TCP scans send each SYN once (no retransmission) so closed ports are reported instantly; on a lossy network a port can show as Filtered, so raise the timeout or rescan to confirm
 - The OS guess only reads the ping TTL; hosts that block ping give no answer
 - Host discovery uses ping only, so hosts that block ICMP echo are not listed
 - Scans one target at a time: discover hosts first, then scan each
