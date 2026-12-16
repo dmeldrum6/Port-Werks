@@ -182,3 +182,19 @@ public class ScannerTests
         public void Report(ScanProgress value) => handler(value);
     }
 }
+
+public class VersionExtractionTests
+{
+    [Theory]
+    [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "9.6")]
+    [InlineData("SSH-2.0-dropbear_2022.83", "2022.83")]
+    [InlineData("SSH-2.0-Cisco", null)]
+    [InlineData("HTTP/1.1 200 OK\r\nDate: x\r\nServer: nginx/1.25\r\n", "1.25")]
+    [InlineData("HTTP/1.0 200 OK\r\nserver: Apache/2.4.58 (Ubuntu)\r\n", "2.4.58")]
+    [InlineData("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n", null)]
+    [InlineData("220 ProFTPD 1.3.8 Server ready", "1.3.8")]
+    public void FindsSoftwareVersionNotProtocolVersion(string banner, string? expected)
+    {
+        Assert.Equal(expected, PortWerks.Core.Scanners.ServiceDetector.ExtractVersion(banner));
+    }
+}

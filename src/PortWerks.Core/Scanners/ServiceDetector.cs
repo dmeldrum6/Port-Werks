@@ -143,11 +143,21 @@ namespace PortWerks.Core.Scanners
             return null;
         }
 
-        private static string? ExtractVersion(string banner)
+        /// <summary>
+        /// Finds the software version in a banner. SSH and HTTP banners start
+        /// with a protocol version ("SSH-2.0-", "HTTP/1.1"), so for those only
+        /// the part naming the software is searched: the text after "SSH-x.y-",
+        /// or the Server header. An HTTP reply without a Server header has no
+        /// version.
+        /// </summary>
+        internal static string? ExtractVersion(string banner)
         {
+            var text = SoftwarePart(banner);
+            if (text == null) return null;
+
             foreach (var pattern in VersionPatterns)
             {
-                var match = pattern.Match(banner);
+                var match = pattern.Match(text);
                 if (match.Success)
                 {
                     return match.Groups[1].Value;
@@ -155,6 +165,31 @@ namespace PortWerks.Core.Scanners
             }
 
             return null;
+        }
+
+        private static string? SoftwarePart(string banner)
+        {
+            if (banner.StartsWith("SSH-", StringComparison.Ordinal))
+            {
+                // SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13 -> OpenSSH_9.6p1 Ubuntu-3ubuntu13
+                var softwareStart = banner.IndexOf('-', 4);
+                return softwareStart >= 0 ? banner[(softwareStart + 1)..] : null;
+            }
+
+            if (banner.StartsWith("HTTP/", StringComparison.Ordinal))
+            {
+                foreach (var line in banner.Split('\n'))
+                {
+                    if (line.StartsWith("Server:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return line["Server:".Length..].Trim();
+                    }
+                }
+
+                return null;
+            }
+
+            return banner;
         }
     }
 
