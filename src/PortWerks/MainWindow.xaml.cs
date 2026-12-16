@@ -98,8 +98,14 @@ namespace PortWerks
                 };
 
                 var lastLoggedStep = 0;
+                var scanReturned = false;
                 var progress = new Progress<ScanProgress>(p =>
                 {
+                    // Progress<T> queues updates to the UI thread, so some can arrive
+                    // after ScanAsync has returned. The final results already include
+                    // them; showing them again would log stray lines after the summary.
+                    if (scanReturned) return;
+
                     PortsScannedText.Text = $"{p.PortsScanned} / {p.TotalPorts}";
                     OpenPortsText.Text = p.OpenPortsFound.ToString();
                     ScanProgressBar.Value = p.PercentComplete;
@@ -121,7 +127,15 @@ namespace PortWerks
                     }
                 });
 
-                _currentResult = await scanner.ScanAsync(config, progress, token);
+                try
+                {
+                    _currentResult = await scanner.ScanAsync(config, progress, token);
+                }
+                finally
+                {
+                    scanReturned = true;
+                }
+
                 ShowFinalResults(_currentResult);
 
                 if (_currentResult.WasCancelled)
@@ -177,6 +191,14 @@ namespace PortWerks
             OpenPortsText.Text = result.Statistics.OpenPorts.ToString();
             ClosedPortsText.Text = result.Statistics.ClosedPorts.ToString();
             FilteredPortsText.Text = result.Statistics.FilteredPorts.ToString();
+
+            // Set from the final result: the last progress update may have been dropped.
+            var percent = result.Statistics.TotalPorts > 0
+                ? result.PortResults.Count * 100.0 / result.Statistics.TotalPorts
+                : 100;
+            ScanProgressBar.Value = percent;
+            ProgressText.Text = $"{percent:F1}%";
+            ScanSpeedText.Text = $"{result.Statistics.PortsPerSecond:F0} p/s";
         }
 
         private async Task RunScriptsAsync(ScanResult result, CancellationToken token)
@@ -224,14 +246,17 @@ namespace PortWerks
 
             try
             {
+                var sweepReturned = false;
                 var progress = new Progress<int>(done =>
                 {
+                    if (sweepReturned) return; // late update; see the scan's progress handler
                     ScanProgressBar.Value = done * 100.0 / hostCount;
                     ProgressText.Text = $"{done} / {hostCount} hosts";
                 });
 
                 var alive = await new HostDiscovery().PingSweepAsync(
                     spec, GetTimeoutValue(), progress: progress, cancellationToken: _scanCancellation.Token);
+                sweepReturned = true;
 
                 LogConsole($"Discovery complete: {alive.Count} host(s) answered ping.");
                 foreach (var host in alive)
